@@ -1,0 +1,55 @@
+\introduction
+
+La rédaction de documents scientifiques et techniques requiert des outils permettant une présentation claire et professionnelle des concepts complexes. Dans ce cadre, LaTeX s'est imposé comme la référence incontournable pour la production de documents académiques de haute qualité. Au sein de l'écosystème LaTeX, le package TikZ constitue un outil puissant pour la création programmatique de diagrammes et de schémas vectoriels de grande précision.
+
+Dans le domaine des réseaux informatiques, la documentation des architectures et des topologies réseau représente une composante essentielle de la formation académique et de la pratique professionnelle. Actuellement, la création de ces diagrammes repose sur des outils visuels (Cisco Packet Tracer, draw.io) ou sur la saisie manuelle de code TikZ. Le passage de l'un à l'autre impose une reproduction manuelle fastidieuse et sujette aux erreurs.
+
+\textbf{0.1. Problématique}\\[-0.3em]
+
+En contexte académique (mémoires, rapports, articles), les schémas de réseaux sont conçus visuellement alors que la publication exige du code TikZ intégré à LaTeX. Cette rupture de flux de travail allonge la rédaction, favorise les incohérences et décourage les non-spécialistes de TikZ.
+
+La question centrale de ce travail est la suivante :
+
+\textbf{Comment automatiser la conversion de captures d'écran de topologies réseau en code TikZ exploitable dans LaTeX, tout en préservant la fidélité structurelle et la qualité esthétique des schémas originaux ?}
+
+Cette problématique soulève notamment :
+\begin{itemize}
+    \item la détection et la classification automatique des composants réseau ;
+    \item l'extraction des relations topologiques entre ces composants ;
+    \item la reconstruction de la structure logique du réseau à partir d'une image ;
+    \item la génération de code TikZ syntaxiquement correct et esthétiquement satisfaisant.
+\end{itemize}
+
+\textbf{0.2. Objectifs du projet}\\[-0.3em]
+
+\textit{Objectif principal :} concevoir et implémenter un système intelligent permettant la génération automatique de code TikZ à partir de captures d'écran de schémas de réseaux informatiques, afin de réduire le temps et l'effort nécessaires à la production de documentation technique de qualité académique.
+
+\textit{Objectifs spécifiques :}
+\begin{itemize}
+    \item Développer un module de capture d'écran intégré pour l'acquisition d'images de topologies réseau ;
+    \item Implémenter un pipeline de détection automatique des composants réseau et de leurs interconnexions à partir de l'analyse d'images ;
+    \item Mettre en œuvre un moteur d'extraction topologique reconstruisant la structure logique du réseau sous forme de graphe ;
+    \item Créer un générateur de code TikZ produisant du code syntaxiquement correct et conforme aux bonnes pratiques ;
+    \item Évaluer les performances du système (précision de détection, fidélité de reproduction, temps de traitement) ;
+    \item Développer une interface utilisateur intuitive pour des non-spécialistes.
+\end{itemize}
+
+\textbf{0.3. Hypothèses}\\[-0.3em]
+
+\begin{itemize}
+    \item Un pipeline combinant vision par ordinateur et génération de code peut produire du TikZ fidèle à partir de captures d'écran de topologies courantes ;
+    \item La détection spécialisée des symboles réseau améliore la précision par rapport à des outils OCR généralistes ;
+    \item Une interface intégrée facilite l'adoption du système par les étudiants et enseignants en SIR ;
+    \item Les performances dépendent de la qualité de l'image, de la complexité de la topologie et du modèle de détection utilisé.
+\end{itemize}
+
+\textbf{0.4. Organisation du mémoire}\\[-0.3em]
+
+\begin{itemize}
+    \item \textbf{Chapitre 1} --- Revue de la littérature et état de l'art (LaTeX/TikZ, OCR, IA, outils de diagrammation, étude comparative) ;
+    \item \textbf{Chapitre 2} --- Matériel et méthodes (architecture, pipeline, protocole d'évaluation) ;
+    \item \textbf{Chapitre 3} --- Conception et implémentation du système ;
+    \item \textbf{Chapitre 4} --- Résultats et discussion.
+\end{itemize}
+
+La \textbf{conclusion générale} synthétise les apports du travail et les perspectives (extension à d'autres diagrammes, amélioration des modèles).

@@ -1,0 +1,20 @@
+% network-styles.tikz — styles pour topologies réseau
+\tikzset{
+    router/.style={
+        rectangle, draw=blue!70!black, fill=blue!15,
+        minimum width=2.2cm, minimum height=1cm, rounded corners=2pt, font=\small
+    },
+    switch/.style={
+        rectangle, draw=green!60!black, fill=green!15,
+        minimum width=2cm, minimum height=0.8cm, font=\small
+    },
+    pc/.style={
+        rectangle, draw=gray!70, fill=gray!12,
+        minimum width=1.4cm, minimum height=1cm, font=\scriptsize
+    },
+    server/.style={
+        cylinder, draw=orange!70!black, fill=orange!15, shape border rotate=90,
+        minimum height=1.2cm, minimum width=1cm, aspect=0.25, font=\small
+    },
+    connection/.style={-{Stealth[length=2mm]}, thick, draw=gray!60}
+}

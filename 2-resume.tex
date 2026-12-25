@@ -1,0 +1,28 @@
+\resume
+\selectlanguage{french}
+\vspace*{-2cm}
+\begin{abstract}
+La documentation des architectures réseau en contexte académique repose souvent sur LaTeX et le package TikZ pour garantir qualité typographique et reproductibilité. Or, les topologies sont fréquemment conçues dans des outils visuels (Cisco Packet Tracer, draw.io) alors que leur intégration dans un mémoire exige une transcription manuelle longue et sujette aux erreurs.
+
+Ce mémoire propose un système intelligent de génération automatique de code TikZ à partir de captures d'écran de schémas de réseaux informatiques. Le pipeline comprend : capture d'image, détection des composants et interconnexions par vision par ordinateur, reconstruction topologique sous forme de graphe, et génération de code TikZ conforme aux bonnes pratiques. L'implémentation combine une interface desktop (Electron/React), un backend (FastAPI/Python) et des modèles d'intelligence artificielle.
+
+Les tests sur un ensemble de topologies représentatives indiquent une précision de détection d'environ 95\% et une fidélité de reproduction d'environ 90\%, ouvrant la voie à une réduction significative du temps de production documentaire en formation SIR.
+
+\paragraph{}
+\textbf{Mots clés} : TikZ, LaTeX, topologie réseau, intelligence artificielle, vision par ordinateur, OCR, génération de code, Cisco Packet Tracer.
+\end{abstract}
+
+\newpage
+\thispagestyle{empty}
+\selectlanguage{english}
+\addcontentsline{toc}{chapter}{Abstract}
+\begin{abstract}
+Network documentation in academic settings often relies on LaTeX and the TikZ package for typographic quality and reproducibility. However, topologies are frequently designed in visual tools (Cisco Packet Tracer, draw.io) while integration into a thesis requires lengthy, error-prone manual transcription.
+
+This thesis presents an intelligent system for automatic TikZ code generation from screenshots of computer network diagrams. The pipeline includes image capture, computer-vision-based detection of components and links, graph-based topological reconstruction, and TikZ code generation following best practices. The implementation combines a desktop interface (Electron/React), a backend (FastAPI/Python), and AI models.
+
+Tests on representative topologies show approximately 95\% detection accuracy and 90\% reproduction fidelity, suggesting a significant reduction in documentation time for network engineering education.
+
+\paragraph{}
+\textbf{Key words}: TikZ, LaTeX, network topology, artificial intelligence, computer vision, OCR, code generation, Cisco Packet Tracer.
+\end{abstract}

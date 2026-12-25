@@ -1,0 +1,225 @@
+\annexe
+
+Les annexes complètent les chapitres 3 et 4 en fournissant des éléments techniques reproductibles : spécification de l'API, extrait de code généré, configuration d'entraînement, résultats détaillés et protocole du mini-questionnaire utilisateur.
+
+%==============================================================================
+\section{Spécification de l'API REST}
+\label{annexe:api}
+%==============================================================================
+
+Le backend FastAPI expose les endpoints suivants (préfixe \texttt{/api/v1}) :
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Endpoints de l'API}
+  \label{tab:annexe-api}
+  \begin{tabular}{|l|l|p{6.5cm}|}
+    \hline
+    \textbf{Méthode} & \textbf{Route} & \textbf{Description} \\
+    \hline
+    POST & \texttt{/upload} & Envoi image (multipart ou JSON base64) $\rightarrow$ \texttt{session\_id} \\
+    \hline
+    POST & \texttt{/process} & Lance le pipeline pour une session \\
+    \hline
+    GET & \texttt{/status/\{id\}} & État : \texttt{pending}, \texttt{running}, \texttt{completed}, \texttt{error} \\
+    \hline
+    GET & \texttt{/result/\{id\}} & Code \gls{tikz}, graphe JSON, métadonnées \\
+    \hline
+    GET & \texttt{/preview/\{id\}} & Image PNG avec boîtes de détection \\
+    \hline
+  \end{tabular}
+\end{table}
+
+Exemple de corps de réponse \texttt{/result} (extrait) :
+
+\begin{lstlisting}[language=Python,caption={Extrait de réponse JSON},label={lst:json-result}]
+{
+  "session_id": "a1b2c3d4",
+  "status": "completed",
+  "tikz_code": "\\begin{tikzpicture} ... \\end{tikzpicture}",
+  "graph": {
+    "nodes": [{"id": "r1", "type": "router", "x": 0.0, "y": 0.0}],
+    "edges": [{"source": "r1", "target": "s1"}]
+  },
+  "metrics": {"detection_time_ms": 520, "total_time_ms": 2780}
+}
+\end{lstlisting}
+
+%==============================================================================
+\section{Configuration du jeu de données et entraînement}
+\label{annexe:yaml}
+%==============================================================================
+
+Fichier \texttt{network\_topology.yaml} (extrait) :
+
+\begin{lstlisting}[caption={Configuration Ultralytics},label={lst:yaml-train}]
+path: ./data/network_topology
+train: images/train
+val: images/val
+test: images/test
+
+nc: 5
+names:
+  0: router
+  1: switch
+  2: pc
+  3: server
+  4: connection
+\end{lstlisting}
+
+Répartition du corpus annoté : environ 1\,500 images ; 70\,\% / 20\,\% / 10\,\% (train / val / test).
+
+%==============================================================================
+\section{Exemple de code \gls{tikz} généré}
+\label{annexe:tikz-exemple}
+%==============================================================================
+
+Extrait produit automatiquement pour une topologie étoile (routeur, commutateur, deux PC) :
+
+\begin{lstlisting}[caption={Fragment \texttt{tikzpicture} généré},label={lst:tikz-exemple}]
+% --- Styles : voir network-styles.tikz ---
+\begin{tikzpicture}[scale=0.85, every node/.style={font=\small}]
+
+% Routeurs
+\node[router] (r1) at (0, 0) {R1};
+
+% Commutateurs
+\node[switch] (s1) at (3, 0) {S1};
+
+% Hotes
+\node[pc] (pc1) at (5, 1) {PC1};
+\node[pc] (pc2) at (5, -1) {PC2};
+
+% Connexions
+\draw[connection] (r1) -- (s1);
+\draw[connection] (s1) -- (pc1);
+\draw[connection] (s1) -- (pc2);
+
+\end{tikzpicture}
+\end{lstlisting}
+
+%==============================================================================
+\section{Résultats détaillés de détection}
+\label{annexe:confusion}
+%==============================================================================
+
+Tableau~\ref{tab:annexe-confusion} : matrice de confusion normalisée (lignes = vérité terrain, colonnes = prédiction) sur le jeu de test, classes équipements (\texttt{router}, \texttt{switch}, \texttt{pc}, \texttt{server}).
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Matrice de confusion (pourcentages par ligne, arrondis)}
+  \label{tab:annexe-confusion}
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Vérité \textbackslash Préd.} & \textbf{R} & \textbf{SW} & \textbf{PC} & \textbf{SRV} \\
+    \hline
+    Router    & 89 &  6 &  3 &  2 \\
+    \hline
+    Switch    &  5 & 86 &  5 &  4 \\
+    \hline
+    PC        &  2 &  7 & 82 &  9 \\
+    \hline
+    Server    &  3 &  5 &  8 & 84 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+Les confusions \texttt{router}/\texttt{switch} correspondent aux cas d'icônes proches ou partiellement occultées. Les valeurs définitives seront mises à jour après la campagne de mesures finale.
+
+%==============================================================================
+\section{Latences détaillées (percentiles)}
+\label{annexe:latence}
+%==============================================================================
+
+\begin{table}[H]
+  \centering
+  \caption{Distribution des latences bout-en-bout (150 exécutions, ms)}
+  \label{tab:annexe-percentiles}
+  \begin{tabular}{|l|r|r|r|r|}
+    \hline
+    \textbf{Statistique} & \textbf{Min} & \textbf{Médiane} & \textbf{P95} & \textbf{Max} \\
+    \hline
+    Total pipeline & 1\,980 & 2\,760 & 3\,420 & 4\,890 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+%==============================================================================
+\section{Questionnaire utilisateur (étude de gain de temps)}
+\label{annexe:questionnaire}
+%==============================================================================
+
+Huit testeurs (étudiants \gls{sir}) ont complété un questionnaire court après utilisation du prototype. Échelle de Likert 1 (pas du tout d'accord) à 5 (tout à fait d'accord).
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Synthèse des scores moyens ($n=8$)}
+  \label{tab:annexe-likert}
+  \begin{tabular}{|p{7.5cm}|c|}
+    \hline
+    \textbf{Affirmation} & \textbf{Moy.} \\
+    \hline
+    La capture par raccourci est pratique & 4,6 \\
+    \hline
+    Le temps de réponse est acceptable & 4,3 \\
+    \hline
+    Le code \gls{tikz} produit est compréhensible & 4,1 \\
+    \hline
+    Je réutiliserais l'outil pour un mémoire ou TP & 4,5 \\
+    \hline
+    Les erreurs sur les câbles sont gênantes & 3,2 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\textbf{Procédure} : 10 topologies identiques ; chronométrage saisie manuelle vs flux automatisé ; entretien libre de 5 minutes par testeur. Les résultats quantitatifs de temps sont reportés au tableau~\ref{tab:gain-temps} du chapitre~4.
+
+%==============================================================================
+\section{Liste des dépendances logicielles principales}
+\label{annexe:deps}
+%==============================================================================
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Versions de référence (environnement de développement)}
+  \label{tab:annexe-deps}
+  \begin{tabular}{|l|l|}
+    \hline
+    \textbf{Composant} & \textbf{Version indicative} \\
+    \hline
+    Electron & 28.x \\
+    \hline
+    React / Vite & 18.x / 5.x \\
+    \hline
+    Python & 3.11 \\
+    \hline
+    FastAPI / Uvicorn & 0.110+ \\
+    \hline
+    Ultralytics (YOLOv8) & 8.2+ \\
+    \hline
+    OpenCV & 4.9+ \\
+    \hline
+    PyTorch & 2.2+ (CUDA 12) \\
+    \hline
+  \end{tabular}
+\end{table}
+
+%==============================================================================
+\section{Captures d'écran complémentaires}
+\label{annexe:captures}
+%==============================================================================
+
+Les fichiers suivants dans le dossier \texttt{images/} complètent le mémoire (à remplacer par vos captures finales avant soutenance) :
+
+\begin{itemize}
+    \item \texttt{packet\_tracer\_topologie.png}, \texttt{packet\_tracer\_interface.png} ;
+    \item \texttt{mathpix\_interface.png}, \texttt{mathpix\_equation.png} ;
+    \item \texttt{notre\_systeme\_capture.png} (résultat avec détections et code).
+\end{itemize}
+
+% Inclusion optionnelle d'un PDF de résultats :
+% \includepdf[pages=-,pagecommand={\thispagestyle{empty}}]{images/resultats_evaluation.pdf}

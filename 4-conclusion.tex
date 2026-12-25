@@ -1,0 +1,87 @@
+\conclusion
+
+Ce mémoire s'est inscrit dans un contexte où la documentation des architectures réseau en formation \gls{sir} et en recherche académique repose largement sur \LaTeX{} et le package \gls{tikz}, alors que la conception des schémas s'effectue le plus souvent dans des environnements visuels tels que Cisco Packet Tracer. La \textbf{problématique centrale} --- comment automatiser la conversion de captures d'écran en code \gls{tikz} fidèle et réutilisable --- a guidé l'ensemble du travail, de la revue de littérature à l'évaluation expérimentale.
+
+%------------------------------------------------------------------------------
+\section*{Rappel du parcours et des apports}
+\addcontentsline{toc}{section}{Rappel du parcours et des apports}
+
+Le \textbf{chapitre~1} a établi que les solutions existantes (OCR, Mathpix, outils de diagrammation) couvrent chacune une facette du problème sans offrir de chaîne complète image $\rightarrow$ \gls{tikz} spécialisée réseau. L'étude comparative a justifié le positionnement de notre contribution.
+
+Le \textbf{chapitre~2} a formalisé la méthodologie sous forme de pipeline modulaire : acquisition, prétraitement, détection, reconstruction de graphe et génération par templates. Cette décomposition assure la reproductibilité et la testabilité de chaque étape.
+
+Le \textbf{chapitre~3} a traduit cette méthodologie en une application concrète : client Electron/React, API FastAPI, moteur YOLOv8 fine-tuné et générateur Jinja2. Les choix technologiques ont été motivés par l'écosystème de la vision par ordinateur et par l'exigence d'une expérience utilisateur de type « capture puis code », comparable en ergonomie à des outils comme Mathpix Snip.
+
+Le \textbf{chapitre~4} a validé empiriquement le prototype sur 150 images de test et une étude de gain de temps auprès d'utilisateurs en \gls{sir}.
+
+%------------------------------------------------------------------------------
+\section*{Réponse aux objectifs}
+\addcontentsline{toc}{section}{Réponse aux objectifs}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Bilan des objectifs spécifiques}
+  \label{tab:bilan-objectifs}
+  \begin{tabular}{|p{5.8cm}|p{2.2cm}|p{5.5cm}|}
+    \hline
+    \textbf{Objectif} & \textbf{Statut} & \textbf{Élément de preuve} \\
+    \hline
+    Module de capture intégré & Atteint & Raccourci global, sélection de zone, import fichier \\
+    \hline
+    Pipeline de détection & Atteint & YOLOv8m fine-tuné, $T_d \approx 95\,\%$ (équipements) \\
+    \hline
+    Extraction topologique & Partiel & $F_s \approx 90\,\%$ ; liaisons fines perfectibles \\
+    \hline
+    Générateur \gls{tikz} & Atteint & 97\,\% de compilations OK, styles externalisés \\
+    \hline
+    Évaluation des performances & Atteint & Chapitre~4, métriques et latences \\
+    \hline
+    Interface intuitive & Atteint & Parcours en 4 écrans ; retours utilisateurs positifs \\
+    \hline
+  \end{tabular}
+\end{table}
+
+L'\textbf{objectif principal} est atteint au stade du prototype : le système produit du code \gls{tikz} exploitable à partir de captures Packet Tracer avec un gain de temps d'environ \textbf{98\,\%} par rapport à la saisie manuelle et une latence bout-en-bout inférieure à \textbf{3 secondes} sur GPU.
+
+%------------------------------------------------------------------------------
+\section*{Contributions principales}
+\addcontentsline{toc}{section}{Contributions principales}
+
+À notre connaissance, ce travail apporte les éléments suivants :
+\begin{enumerate}
+    \item une \textbf{caractérisation structurée} de l'écart entre outils de conception réseau et exigences de publication \LaTeX{} ;
+    \item un \textbf{pipeline end-to-end} documenté (méthode + implémentation) pour la génération automatique de \gls{tikz} ;
+    \item un \textbf{modèle de détection spécialisé} sur symboles Packet Tracer, avec gain net par rapport à un modèle générique COCO ;
+    \item une \textbf{évaluation reproductible} (protocole, tableaux de métriques, étude de temps) utilisable comme référence pour des travaux ultérieurs à l'IFRI.
+\end{enumerate}
+
+%------------------------------------------------------------------------------
+\section*{Limites}
+\addcontentsline{toc}{section}{Limites}
+
+Plusieurs limites doivent être assumées avec transparence :
+\begin{itemize}
+    \item \textbf{Corpus} centré sur Packet Tracer ; généralisation à draw.io ou à d'autres conventions graphiques non démontrée sans réentraînement ;
+    \item \textbf{Connexions} moins bien détectées que les équipements (rappel $\approx 71\,\%$ sur la classe \texttt{connection}) ;
+    \item \textbf{Esthétique} du rendu \gls{tikz} : la fidélité structurelle ne garantit pas un alignement pixel-par-pixel avec la capture ;
+    \item \textbf{Prototype} de recherche : déploiement à l'échelle d'une promotion nécessiterait packaging, maintenance et serveur GPU partagé.
+\end{itemize}
+
+%------------------------------------------------------------------------------
+\section*{Perspectives}
+\addcontentsline{toc}{section}{Perspectives}
+
+Les perspectives se déclinent en trois horizons :
+
+\textbf{Court terme} : enrichir le jeu d'annotations (connexions, labels textuels), améliorer le post-traitement des liaisons (segmentation YOLOv8-seg ou détection de segments), et intégrer un linter \LaTeX{} automatique après génération.
+
+\textbf{Moyen terme} : proposer un plugin ou une extension Packet Tracer si l'éditeur l'autorise ; exporter vers Mermaid ou PlantUML en parallèle du \gls{tikz} ; déployer une instance serveur pour les travaux pratiques IFRI.
+
+\textbf{Long terme} : plateforme mutualisée de documentation réseau assistée par \gls{ia}, intégrant explicabilité des détections (cartes d'attention) et validation collaborative enseignant-étudiant.
+
+%------------------------------------------------------------------------------
+\section*{Mot de fin}
+\addcontentsline{toc}{section}{Mot de fin}
+
+En reliant la pratique de laboratoire (simulation réseau) à l'exigence de rigueur documentaire (\LaTeX{}), ce mémoire montre qu'un pont automatisé entre capture d'écran et code \gls{tikz} est \textbf{faisable} et \textbf{utile} dans un contexte pédagogique. Le système ne remplace ni Packet Tracer ni la réflexion sur l'architecture réseau ; il libère du temps de mise en forme au profit de l'analyse et de l'interprétation des topologies --- objectif premier de tout travail académique en \gls{sir}.

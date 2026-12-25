@@ -1,0 +1,365 @@
+﻿\chapter{Revue de la littérature et état de l'art}\label{chap:1}
+
+\addcontentsline{toc}{section}{Introduction}
+\section*{Introduction}
+
+Ce chapitre constitue la \textbf{revue de littérature et l'état de l'art} relatifs à la génération automatique de code \gls{tikz} à partir de captures d'écran de topologies réseau. Il vise à :
+\begin{itemize}
+    \item situer le travail dans les pratiques de documentation scientifique (\LaTeX{}, \gls{tikz}) ;
+    \item analyser en profondeur chaque famille de solutions existantes (OCR, vision par ordinateur, outils de diagrammation) ;
+    \item conduire une \textbf{étude comparative} selon des critères explicites ;
+    \item dégager le positionnement de notre contribution.
+\end{itemize}
+
+La démarche adoptée combine une revue documentaire (ouvrages, documentations officielles, articles) et une analyse fonctionnelle : pour chaque solution, nous examinons le principe, les apports, les limites dans le cas des schémas réseau, et le lien avec notre problématique.
+
+Le plan du chapitre est le suivant : le \S\ref{sec:cadre-latex} pose le cadre \LaTeX/\gls{tikz} ; le \S\ref{sec:methodo-comparatif} définit les critères de comparaison ; les \S\ref{sec:ocr} à \ref{sec:outils-diagrammes} analysent chaque solution ; le \S\ref{sec:etude-comparative} synthétise l'étude comparative ; le \S\ref{sec:positionnement} positionne notre recherche ; une conclusion clôt le chapitre.
+
+%==============================================================================
+\section{Cadre théorique : \LaTeX{} et \gls{tikz}}
+\label{sec:cadre-latex}
+%==============================================================================
+
+\subsection{Le système \LaTeX{}}
+
+\LaTeX{}, initialement proposé par Leslie Lamport \cite{lamport1994latex}, est devenu la norme de facto pour les documents scientifiques. Sa force réside dans la séparation contenu/forme, la qualité typographique (formules, références croisées, bibliographies) et la stabilité des mises en page sur de longs documents (thèses, articles). Dans les filières \gls{sir}, les mémoires et rapports de stage exigent souvent une présentation conforme aux standards académiques, ce qui oriente le choix vers \LaTeX{} plutôt que vers des traitements de texte WYSIWYG.
+
+\subsection{\gls{tikz} : description programmatique des graphiques}
+
+\gls{tikz} (\emph{TikZ ist kein Zeichenprogramm}) est une interface de haut niveau au format \emph{PGF} \cite{tantau2023tikz}. Il permet de décrire des nœuds, des arêtes, des styles et des bibliothèques spécialisées (\texttt{shapes.geometric}, \texttt{positioning}, etc.). Contrairement à une image bitmap incluse via \verb|\includegraphics|, un diagramme \gls{tikz} :
+\begin{itemize}
+    \item reste \textbf{modifiable} comme code source (versionnement Git, revue par les pairs) ;
+    \item s'intègre typographiquement au document (polices, échelle, couleurs) ;
+    \item est \textbf{vectoriel} à l'export PDF.
+\end{itemize}
+
+Pour les topologies réseau, \gls{tikz} autorise la représentation de routeurs, commutateurs, liaisons et légendes avec un contrôle fin du positionnement. Cette expressivité a un coût : la saisie manuelle devient rapidement lourde pour des schémas de plus de quelques nœuds.
+
+\subsection{Rupture du flux documentaire actuel}
+
+La figure~\ref{fig:flux-actuel-cible} oppose le flux \textbf{actuel} (conception visuelle, capture, retranscription manuelle) au flux \textbf{cible} de notre mémoire (capture, analyse automatique, génération \gls{tikz}).
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.55cm and 0.9cm,
+    box/.style={draw, rounded corners, align=center, font=\small,
+                minimum width=2.6cm, minimum height=0.85cm},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[box, fill=gray!12] (pt) {Packet Tracer\\ou draw.io};
+    \node[box, right=of pt] (cap) {Capture\\d'écran};
+    \node[box, right=of cap, fill=red!8] (man) {Retranscription\\manuelle \gls{tikz}};
+    \node[box, right=of man] (pdf) {Document\\\LaTeX/PDF};
+    \draw[arr] (pt) -- (cap) -- (man) -- (pdf);
+
+    \node[box, below=1.35cm of cap, fill=green!10] (ia) {Notre système\\(vision + génération)};
+    \node[box, right=of ia] (tikz) {Code \gls{tikz}\\généré};
+    \draw[arr] (pt.south) |- (ia.west);
+    \draw[arr] (cap.south) -- (ia.north);
+    \draw[arr] (ia) -- (tikz) -- (pdf.south);
+    \node[font=\footnotesize\itshape, above=0.1cm of man] {Flux actuel};
+    \node[font=\footnotesize\itshape, above=0.1cm of ia] {Flux cible};
+  \end{tikzpicture}
+  \caption{Comparaison du flux documentaire actuel et du flux cible automatisé}
+  \label{fig:flux-actuel-cible}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    router/.style={draw, cylinder, shape border rotate=90,
+      aspect=0.25, minimum height=0.9cm, minimum width=0.75cm, font=\scriptsize},
+    switch/.style={draw, rectangle, minimum width=1.1cm, minimum height=0.55cm, font=\scriptsize},
+    host/.style={draw, circle, minimum size=0.55cm, font=\scriptsize},
+    link/.style={thick}
+  ]
+    \node[router] (R1) at (0,0) {R1};
+    \node[switch] (S1) at (2.2,0) {SW};
+    \node[host] (H1) at (4.2,0.7) {PC1};
+    \node[host] (H2) at (4.2,-0.7) {PC2};
+    \draw[link] (R1) -- (S1);
+    \draw[link] (S1) -- (H1);
+    \draw[link] (S1) -- (H2);
+  \end{tikzpicture}
+  \caption{Exemple de topologie simple représentable en \gls{tikz} (routeur, commutateur, hôtes)}
+  \label{fig:exemple-topo-tikz}
+\end{figure}
+
+%==============================================================================
+\section{Méthodologie de l'analyse comparative}
+\label{sec:methodo-comparatif}
+%==============================================================================
+
+Pour éviter une simple liste d'outils, chaque solution est évaluée selon six critères retenus avec l'encadreur et alignés sur la problématique du mémoire :
+
+\begin{enumerate}
+    \item \textbf{Type de sortie} : code \gls{tikz}/\LaTeX{}, autre langage déclaratif, image, format propriétaire.
+    \item \textbf{Spécialisation réseau} : symboles, sémantique et conventions des schémas réseau.
+    \item \textbf{Automatisation image $\rightarrow$ structure} : capacité à partir d'une capture sans ressaisie manuelle complète.
+    \item \textbf{Intégration \LaTeX{}} : compatibilité native avec un workflow mémoire/article.
+    \item \textbf{Accessibilité} : coût, licence, courbe d'apprentissage, déploiement local ou cloud.
+    \item \textbf{Limites principales} : verrous pour notre cas d'usage (topologies Packet Tracer, liens, labels).
+\end{enumerate}
+
+Chaque \S\ref{sec:ocr}--\ref{sec:outils-diagrammes} se termine par un encadré récapitulatif ; le \S\ref{sec:etude-comparative} regroupe l'ensemble dans un tableau comparatif.
+
+%==============================================================================
+\section{Solutions de conversion d'images en code ou en texte}
+\label{sec:ocr}
+%==============================================================================
+
+\subsection{Mathpix Snip}
+\label{subsec:mathpix}
+
+\textbf{Présentation.} Mathpix Snip \cite{mathpix2024} est un service commercial d'assistance à la rédaction scientifique. Il convertit des captures d'écran en code \LaTeX{}, en particulier pour les expressions mathématiques.
+
+\textbf{Principe.} Des modèles d'apprentissage profond analysent la structure syntaxique (fractions, indices, matrices) plutôt que le seul caractère, ce qui produit du \LaTeX{} exploitable directement.
+
+\textbf{Points forts.} Productivité élevée pour les formules ; applications desktop et mobile ; référence incontournable pour l'image $\rightarrow$ \LaTeX{} en STEM.
+
+\textbf{Limites pour les topologies réseau.} Mathpix cible le texte et les mathématiques, pas la détection de nœuds réseau ni de liens. Il ne produit pas de graphes \gls{tikz} structurés (positions, styles Cisco, câbles).
+
+\textbf{Lien avec notre recherche.} Il démontre la faisabilité de l'image $\rightarrow$ code, mais notre système doit résoudre une tâche de \emph{vision structurée} (objets + arêtes), non d'OCR de symboles textuels.
+
+\captureecran{mathpix_interface.png}{Interface Mathpix Snip : zone de capture et résultat converti (placeholder à remplacer par votre capture)}{fig:mathpix-interface}
+
+\captureecran{mathpix_equation.png}{Exemple de conversion d'une expression mathématique en code \LaTeX{} par Mathpix (remplacer par une capture réelle)}{fig:mathpix-equation}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Synthèse rapide --- Mathpix Snip}
+  \label{tab:fiche-mathpix}
+  \begin{tabular}{|p{3.2cm}|p{10.5cm}|}
+    \hline
+    \textbf{Critère} & \textbf{Évaluation} \\
+    \hline
+    Type de sortie & \LaTeX{} mathématique, pas \gls{tikz} réseau \\
+    \hline
+    Spécialisation réseau & Faible \\
+    \hline
+    Automatisation & Élevée pour équations ; nulle pour topologies \\
+    \hline
+    Intégration \LaTeX{} & Excellente (math) \\
+    \hline
+    Accessibilité & Freemium / abonnement ; multi-plateforme \\
+    \hline
+    Limite clé & Hors périmètre diagrammes réseau \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\subsection{Tesseract OCR}
+
+\textbf{Présentation.} Tesseract \cite{tesseract2024} est un moteur OCR open source maintenu par Google (versions 4+ avec LSTM).
+
+\textbf{Principe.} Pipeline classique : prétraitement, segmentation, reconnaissance de glyphes, post-traitement linguistique. Personnalisable par langue et entraînement de modèles.
+
+\textbf{Points forts.} Gratuit, local, large communauté ; adapté aux documents textuels numérisés.
+
+\textbf{Limites.} Les schémas réseau contiennent peu de texte utile pour reconstruire la topologie ; les icônes et segments ne sont pas interprétés comme un graphe. Aucune sortie \gls{tikz}.
+
+\textbf{Lien avec notre recherche.} Tesseract peut compléter l'extraction de \emph{labels} (noms d'hôtes) mais ne remplace pas la détection d'objets.
+
+\subsection{PaddleOCR}
+
+\textbf{Présentation.} PaddleOCR \cite{paddleocr2024} (Baidu) propose détection et reconnaissance de texte en open source, avec modèles multilingues.
+
+\textbf{Principe.} Architecture modulaire : détection de zones de texte, reconnaissance, parfois mise en page de document.
+
+\textbf{Points forts.} Performances compétitives, déploiement flexible (serveur, embarqué).
+
+\textbf{Limites.} Même restriction que Tesseract pour la structure de réseau ; nécessite un pipeline complémentaire pour les formes et connexions.
+
+\subsection{Services cloud (Google Vision, Azure Computer Vision)}
+
+\textbf{Présentation.} APIs managées \cite{googlevision2024} offrant OCR et analyse d'images à grande échelle.
+
+\textbf{Points forts.} Précision sur documents standards, maintenance par l'éditeur, montée en charge.
+
+\textbf{Limites.} Dépendance réseau et coût ; confidentialité des captures de labo ; pas d'export \gls{tikz} ; faible sémantique « équipement réseau » sans entraînement custom.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.5cm,
+    box/.style={draw, rounded corners, minimum width=2.2cm, minimum height=0.7cm,
+                align=center, font=\scriptsize},
+    arr/.style={-{Stealth}, thick}
+  ]
+    \node[box] (img) {Image};
+    \node[box, right=of img, fill=blue!8] (ocr) {OCR\\(Mathpix, Tesseract\ldots)};
+    \node[box, right=of ocr] (txt) {Texte / \LaTeX{} partiel};
+    \node[box, below=0.9cm of ocr, fill=orange!12] (det) {Détection d'objets\\(YOLO, R-CNN)};
+    \node[box, right=of det] (gr) {Graphe + \gls{tikz}};
+    \draw[arr] (img) -- (ocr) -- (txt);
+    \draw[arr] (img) -- (det) -- (gr);
+    \node[font=\footnotesize, below=0.05cm of txt] {Insuffisant pour topologie};
+    \node[font=\footnotesize, below=0.05cm of gr] {Approche de notre mémoire};
+  \end{tikzpicture}
+  \caption{OCR versus détection d'objets pour l'analyse de schémas réseau}
+  \label{fig:ocr-vs-detection}
+\end{figure}
+
+%==============================================================================
+\section{Approches de vision par ordinateur pour l'analyse de schémas}
+\label{sec:vision}
+%==============================================================================
+
+\subsection{Famille YOLO (You Only Look Once)}
+
+\textbf{Présentation.} YOLO \cite{yolo2016} reformule la détection comme une régression sur une grille : prédiction simultanée des boîtes englobantes et des classes en un passage.
+
+\textbf{Points forts.} Vitesse (temps réel), versions récentes (v8--v11) très utilisées en industrie et en recherche ; entraînement possible sur jeux d'icônes réseau personnalisés.
+
+\textbf{Limites.} Petits objets ou symboles très proches peuvent être confondus ; les liens (câbles) entre boîtes demandent une étape postérieure (analyse de segments ou heuristiques sur les lignes).
+
+\textbf{Lien avec notre recherche.} Candidat naturel pour le module de détection des équipements sur captures Packet Tracer ou draw.io.
+
+\subsection{Famille R-CNN (R-CNN, Fast/Faster R-CNN, Mask R-CNN)}
+
+\textbf{Présentation.} Approche en deux temps : propositions de régions puis classification \cite{girshick2014rcnn,ren2015fasterrcnn}.
+
+\textbf{Points forts.} Précision élevée, notamment sur petits objets ; Mask R-CNN permet le masque de contour.
+
+\textbf{Limites.} Latence supérieure à YOLO ; implémentation et entraînement plus lourds pour un prototype mémoire.
+
+\textbf{Lien avec notre recherche.} Alternative si la précision prime sur la réactivité de l'interface desktop.
+
+%==============================================================================
+\section{Outils de conception et de représentation des topologies}
+\label{sec:outils-diagrammes}
+%==============================================================================
+
+\subsection{Cisco Packet Tracer}
+
+\textbf{Présentation.} Environnement officiel Cisco Networking Academy \cite{cisco2024pkt} : simulation, CLI, animation des paquets.
+
+\textbf{Points forts.} Référence pédagogique \gls{sir} ; bibliothèque riche d'équipements ; export visuel par capture d'écran facile.
+
+\textbf{Limites.} Format \texttt{.pkt} propriétaire ; pas d'export \gls{tikz} ; extraction programmatique de la topologie non disponible publiquement.
+
+\textbf{Lien avec notre recherche.} Source principale des images d'entrée du pipeline proposé.
+
+\captureecran{packet_tracer_topologie.png}{Exemple de topologie réseau conçue dans Cisco Packet Tracer (remplacer par votre schéma de laboratoire)}{fig:pt-topologie}
+
+\captureecran[0.88]{packet_tracer_interface.png}{Interface de Cisco Packet Tracer : espace de conception et bibliothèque d'équipements}{fig:pt-interface}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Synthèse rapide --- Cisco Packet Tracer}
+  \label{tab:fiche-pt}
+  \begin{tabular}{|p{3.2cm}|p{10.5cm}|}
+    \hline
+    \textbf{Critère} & \textbf{Évaluation} \\
+    \hline
+    Type de sortie & \texttt{.pkt} + rendu visuel \\
+    \hline
+    Spécialisation réseau & Très élevée \\
+    \hline
+    Automatisation vers \LaTeX{} & Nulle (sans outil tiers) \\
+    \hline
+    Intégration \LaTeX{} & Indirecte (capture) \\
+    \hline
+    Accessibilité & Gratuit NetAcad ; usage éducatif \\
+    \hline
+    Limite clé & Verrouillage format ; retranscription manuelle \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\subsection{draw.io (diagrams.net)}
+
+\textbf{Présentation.} Éditeur de diagrammes web et desktop \cite{drawio2024}.
+
+\textbf{Points forts.} Bibliothèques réseau/cloud ; export SVG, PNG, PDF ; collaboration.
+
+\textbf{Limites.} Pas de générateur \gls{tikz} natif ; sémantique des connecteurs non exportée en graphe formel.
+
+\captureecran[0.85]{drawio_reseau.png}{Exemple de diagramme réseau réalisé avec draw.io (capture optionnelle)}{fig:drawio-reseau}
+
+\subsection{Mermaid}
+
+\textbf{Présentation.} Syntaxe textuelle « diagrams as code » intégrée à GitHub/GitLab \cite{mermaid2024}.
+
+\textbf{Points forts.} Versionnement, simplicité pour flux et séquences.
+
+\textbf{Limites.} Peu adapté aux icônes Cisco détaillées ; rendu via JavaScript ; conversion vers \gls{tikz} non standardisée.
+
+\subsection{PlantUML}
+
+\textbf{Présentation.} Description textuelle UML et déploiement \cite{plantuml2024}, rendu via Graphviz.
+
+\textbf{Points forts.} Intégration IDE ; export LaTeX partiel (packages PlantUML).
+
+\textbf{Limites.} Export \LaTeX{} $\neq$ \gls{tikz} standard ; modélisation réseau physique moins naturelle que \gls{tikz} pour mémoires IFRI.
+
+%==============================================================================
+\section{Étude comparative synthétique}
+\label{sec:etude-comparative}
+%==============================================================================
+
+Le tableau~\ref{tab:comparatif-solutions} regroupe l'ensemble des solutions analysées. La notation \emph{Faible / Moyen / Élevé} est qualitative, issue de la revue documentaire et de tests exploratoires sur captures Packet Tracer.
+
+\begin{landscape}
+\begin{table}[H]
+  \caption{Étude comparative des solutions liées à la documentation de topologies réseau}
+  \label{tab:comparatif-solutions}
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabular}{|p{2.4cm}|p{1.5cm}|p{1.5cm}|p{1.7cm}|p{1.5cm}|p{2.2cm}|p{3.8cm}|}
+    \hline
+    \textbf{Solution} & \textbf{Sortie \gls{tikz}} & \textbf{Spécial. réseau} & \textbf{Auto. image$\rightarrow$code} & \textbf{Intég. \LaTeX{}} & \textbf{Accessibilité} & \textbf{Limite principale / lien avec notre travail} \\
+    \hline
+    Mathpix Snip & Non & Faible & Moyen (texte) & Élevée (math) & Freemium & Pas de graphe réseau ; inspiration image$\rightarrow$\LaTeX{} \\
+    \hline
+    Tesseract & Non & Faible & Faible & Moyenne & Élevée (OSS) & Texte seul ; pas de topologie \\
+    \hline
+    PaddleOCR & Non & Faible & Faible & Moyenne & Élevée (OSS) & Idem OCR \\
+    \hline
+    Vision cloud & Non & Faible & Moyen & Moyenne & Payant & Confidentialité ; pas de \gls{tikz} \\
+    \hline
+    YOLO / R-CNN & Non (direct) & Moyen* & Élevé* & Indirecte & Moyenne & *Avec entraînement custom ; base de notre détection \\
+    \hline
+    Packet Tracer & Non & Élevée & Nulle & Faible & Élevée (édu) & Source visuelle ; pas d'export \\
+    \hline
+    draw.io & Non & Moyen & Nulle & Faible & Élevée & Export image uniquement \\
+    \hline
+    Mermaid & Non & Faible & Nulle & Moyenne & Élevée & Pas d'équivalents Cisco \\
+    \hline
+    PlantUML & Partiel & Faible & Nulle & Moyenne & Élevée & LaTeX non \gls{tikz} natif \\
+    \hline
+    \textbf{Notre système (cible)} & \textbf{Oui} & \textbf{Élevée} & \textbf{Élevée} & \textbf{Élevée} & Desktop & Validation sur jeux réels ; dépend qualité capture \\
+    \hline
+  \end{tabular}
+\end{table}
+\end{landscape}
+
+%==============================================================================
+\section{Synthèse et positionnement de la recherche}
+\label{sec:positionnement}
+%==============================================================================
+
+L'analyse met en évidence trois constats :
+
+\begin{enumerate}
+    \item \textbf{Fragmentation des formats} : les outils de conception (Packet Tracer, draw.io) et les outils de publication (\gls{tikz}) ne partagent pas de représentation commune.
+    \item \textbf{Complémentarité OCR / vision} : l'OCR seul ne reconstruit pas une topologie ; la détection d'objets et l'extraction de liens sont indispensables.
+    \item \textbf{Espace vacant} : aucune solution publique ne combine spécialisation réseau, capture d'écran et génération \gls{tikz} intégrée à un workflow mémoire.
+\end{enumerate}
+
+Notre contribution vise à combler cet espace par un pipeline \textbf{Acquisition $\rightarrow$ Détection $\rightarrow$ Reconstruction de graphe $\rightarrow$ Génération \gls{tikz}}, avec interface desktop et évaluation quantitative (précision de détection, fidélité structurelle, temps de traitement). Elle ne remplace pas Packet Tracer (simulation) ni Mathpix (mathématiques), mais \emph{relie} la pratique pédagogique de laboratoire à l'exigence de rédaction \LaTeX{} à l'IFRI.
+
+\captureecran{notre_systeme_capture.png}{Aperçu du système développé : capture d'une topologie et code \gls{tikz} généré (à compléter avec vos captures d'écran réelles)}{fig:notre-systeme}
+
+%==============================================================================
+\addcontentsline{toc}{section}{Conclusion du chapitre}
+\section*{Conclusion du chapitre}
+%==============================================================================
+
+Ce chapitre a permis de structurer l'état de l'art autour d'une analyse par solution et d'une étude comparative explicite. \gls{tikz} reste la cible de sortie pertinente pour un mémoire \gls{sir} ; les outils existants couvrent chacun une partie du problème (conception, OCR, détection) sans offrir de chaîne complète.
+
+Le chapitre suivant (\textbf{Matériel et méthodes}) détaillera l'architecture retenue, les choix technologiques (Electron/React, FastAPI, modèles de vision) et le protocole d'évaluation pour valider les hypothèses formulées en introduction.

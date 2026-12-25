@@ -1,0 +1,218 @@
+﻿\chapter{Matériel et méthodes}\label{chap:2}
+
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+Les constats établis au chapitre précédent ont mis en évidence l'absence d'une solution automatisée permettant la génération de code TikZ à partir de captures d'écran de topologies réseau. Ce chapitre présente la méthodologie scientifique et technique élaborée pour combler cette lacune identifiée. Notre approche se fonde sur une combinaison synergique de techniques éprouvées en vision par ordinateur, en apprentissage profond, et en génération de code structuré.
+
+La conception de notre système repose sur plusieurs principes directeurs. Premièrement, une architecture modulaire permettant la maintenabilité et l'évolutivité du système. Deuxièmement, l'utilisation de méthodes d'apprentissage profond spécialisées pour la détection de composants réseau, plutôt que des approches génériques moins précises. Troisièmement, une représentation intermédiaire sous forme de graphe facilitant la manipulation et la validation de la structure topologique avant génération du code final.
+
+Ce chapitre s'organise en six sections détaillant progressivement notre pipeline de traitement. Nous commençons par présenter l'architecture globale du système et le flux de données entre ses composants majeurs. Les sections suivantes approfondissent chacune des étapes critiques : l'acquisition d'images depuis différentes sources, le prétraitement pour optimiser la qualité des données d'entrée, la détection des objets réseau par apprentissage profond, la reconstruction de la topologie sous forme de graphe, et enfin la génération du code TikZ via un moteur template.
+
+L'objectif de ce chapitre est de fournir une description suffisamment détaillée et rigoureuse de notre méthodologie pour permettre sa reproductibilité, tout en justifiant systématiquement les choix techniques opérés à chaque étape du processus.
+
+
+\section{Architecture globale du système}
+L'architecture de notre système s'inscrit dans le paradigme classique des pipelines de vision par ordinateur, tout en l'adaptant aux spécificités de notre problématique. Le système se décompose en cinq modules fonctionnels interconnectés formant une chaîne de traitement séquentielle, où chaque module transforme progressivement les données d'entrée brutes en code TikZ structuré et syntaxiquement correct.
+
+Le pipeline complet peut être schématisé comme suit :
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.75cm,
+    pipelineStep/.style={draw, rounded corners, align=center, minimum width=4.2cm,
+                 minimum height=0.85cm, font=\small},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[pipelineStep, fill=blue!8] (capture) {Capture d'image};
+    \node[pipelineStep, fill=green!8, below=of capture] (pretraitement) {Prétraitement};
+    \node[pipelineStep, fill=orange!10, below=of pretraitement] (detection) {Détection des objets};
+    \node[pipelineStep, fill=yellow!12, below=of detection] (extraction) {Extraction topologique};
+    \node[pipelineStep, fill=purple!8, below=of extraction] (generation) {Génération \gls{tikz}};
+    \draw[arr] (capture) -- (pretraitement);
+    \draw[arr] (pretraitement) -- (detection);
+    \draw[arr] (detection) -- (extraction);
+    \draw[arr] (extraction) -- (generation);
+  \end{tikzpicture}
+  \caption{Pipeline de traitement (chapitre méthodologie)}
+  \label{fig:pipeline-ch2}
+\end{figure}
+
+Cette décomposition en étapes distinctes présente plusieurs avantages architecturaux. Premièrement, elle permet une séparation claire des responsabilités, facilitant le développement indépendant et le test unitaire de chaque module. Deuxièmement, elle introduit des points d'inspection intermédiaires où la qualité des données peut être évaluée et où des interventions correctives peuvent être appliquées. Troisièmement, elle autorise le remplacement ou l'amélioration d'un module sans nécessiter une refonte complète du système.
+
+Le flux de données à travers le pipeline se caractérise par des transformations progressives de représentation. L'image brute initiale (matrice de pixels) est d'abord normalisée et améliorée par le module de prétraitement. Le module de détection transforme ensuite cette image en une collection d'objets annotés avec leurs classes et coordonnées spatiales. Le module d'extraction topologique réifie ces détections en un graphe orienté G = (V, E), où V représente l'ensemble des composants réseau et E l'ensemble des connexions. Enfin, le générateur TikZ traduit cette représentation abstraite en code source LaTeX.
+
+La modularité de cette architecture facilite également l'extension fonctionnelle. Par exemple, l'ajout ultérieur de capacités de reconnaissance de texte (labels de composants, adresses IP) peut s'intégrer comme module supplémentaire entre la détection d'objets et l'extraction topologique, sans perturber les autres composants du système.
+
+\section{Acquisition de l'image}
+Le module d'acquisition constitue le point d'entrée du système et doit s'adapter à différents modes d'usage correspondant aux pratiques réelles des utilisateurs cibles. Nous avons identifié trois scénarios d'acquisition principaux, chacun présentant des contraintes et des opportunités spécifiques.
+
+\subsection{Capture par raccourci clavier}
+La capture directe par raccourci clavier représente le mode d'acquisition le plus fluide pour les utilisateurs travaillant simultanément dans Cisco Packet Tracer et dans leur environnement de rédaction LaTeX. Cette fonctionnalité s'inspire du succès de Mathpix Snip, dont l'activation par raccourci (Ctrl+Alt+M) a considérablement amélioré l'expérience utilisateur. Notre implémentation utilise des hooks système (bibliothèque `pynput` sous Python) pour intercepter une combinaison de touches configurable (par défaut Ctrl+Shift+T pour "TikZ").
+
+Lors de l'activation, une interface de sélection rectangulaire semi-transparente se superpose à l'écran, permettant à l'utilisateur de délimiter précisément la zone contenant la topologie réseau. Cette approche évite la capture d'éléments parasites de l'interface (menus, barres d'outils, fenêtres adjacentes) qui compliqueraient le traitement ultérieur. La capture s'effectue via l'API système appropriée (Windows Screenshot API, X11 sous Linux, Quartz sous macOS), garantissant une résolution native et évitant la compression lossy.
+
+\subsection{Import de fichiers image}
+L'import de fichiers constitue une alternative nécessaire pour traiter des topologies déjà documentées sous forme d'images (captures antérieures, diagrammes exportés d'autres outils, scans de documentation papier). Le système accepte les formats d'image standards (PNG, JPEG, BMP, TIFF) via une interface de dialogue de fichiers classique. Un mécanisme de validation préliminaire vérifie l'intégrité du fichier et ses dimensions minimales requises (au moins 300×300 pixels) pour garantir une résolution suffisante pour la détection d'objets.
+
+Cette modalité d'import supporte également le traitement par lots, permettant la conversion automatisée de multiples topologies en une seule opération. Cette fonctionnalité s'avère particulièrement utile pour la migration de documentation existante vers LaTeX ou pour la génération de matériel pédagogique à partir de bibliothèques de diagrammes.
+
+\subsection{Intégration Packet Tracer}
+Bien que Cisco Packet Tracer ne propose pas d'API publique permettant l'extraction programmatique directe des topologies, nous explorons une approche hybride combinant capture d'écran optimisée et heuristiques de détection d'interface. Lorsque l'utilisateur active le système pendant qu'une fenêtre Packet Tracer est au premier plan, notre application détecte automatiquement les limites de la zone de travail (workspace) en identifiant les caractéristiques visuelles des barres d'outils et des panneaux latéraux.
+
+Cette détection automatique repose sur une correspondance de templates d'interface stockés pour différentes versions de Packet Tracer. Bien que cette approche présente une dépendance aux changements d'interface, elle offre une expérience utilisateur significativement supérieure en éliminant la nécessité de sélection manuelle. En cas d'échec de détection automatique (version non reconnue, thème personnalisé), le système bascule gracieusement vers le mode de sélection manuelle.
+
+\section{Prétraitement de l'image}
+Le module de prétraitement applique une séquence d'opérations de traitement d'image visant à normaliser les données d'entrée et à améliorer les caractéristiques saillantes pertinentes pour la détection d'objets. Ces opérations, bien qu'apparemment simples, se révèlent critiques pour la robustesse du système face à la variabilité des conditions de capture.
+
+\subsection{Redimensionnement et normalisation dimensionnelle}
+La première étape consiste à redimensionner l'image d'entrée selon les dimensions attendues par le modèle de détection d'objets. Les architectures YOLO et R-CNN modernes acceptent typiquement des images de dimensions fixes (par exemple 640×640 ou 416×416 pixels). Le redimensionnement s'effectue par interpolation bicubique, qui offre un bon compromis entre qualité visuelle et temps de calcul.
+
+Une attention particulière est portée au maintien du ratio d'aspect original de l'image pour éviter les distorsions susceptibles de compromettre la reconnaissance des formes géométriques des symboles réseau. Lorsque l'image source ne correspond pas au ratio d'aspect cible, nous appliquons un padding (remplissage) avec des pixels de couleur neutre (gris moyen) plutôt qu'un étirement déformant. Cette approche préserve les proportions réelles des composants, critiques pour leur classification correcte.
+
+\subsection{Amélioration du contraste et débruitage}
+Les captures d'écran de Packet Tracer peuvent présenter des variations de contraste selon les paramètres d'affichage de l'utilisateur, l'éclairage de l'écran, ou la configuration graphique. Pour normaliser ces variations, nous appliquons une égalisation d'histogramme adaptative (CLAHE - Contrast Limited Adaptive Histogram Equalization). Contrairement à l'égalisation d'histogramme globale qui peut sur-amplifier le bruit, CLAHE opère sur des régions locales de l'image tout en limitant l'amplification du contraste, évitant ainsi l'apparition d'artefacts.
+
+Le débruitage constitue une autre opération critique, particulièrement pour les images compressées (JPEG) ou les captures effectuées sur des écrans de faible qualité. Nous employons un filtre de débruitage non-local (Non-Local Means - NLM) qui préserve les bords et les structures fines tout en réduisant le bruit aléatoire. Le NLM opère en recherchant dans l'image des patches similaires et en moyennant leurs valeurs, exploitant ainsi la redondance structurelle présente dans les diagrammes de topologies réseau.
+
+\subsection{Conversion et normalisation colorimétrique}
+Bien que les modèles de détection d'objets puissent opérer sur des images couleur RGB, la conversion en niveaux de gris simplifie le traitement et réduit le coût computationnel sans perte significative d'information pour notre cas d'usage. Les symboles de Packet Tracer sont principalement différenciés par leur forme plutôt que par leur couleur, rendant cette simplification pertinente.
+
+Toutefois, nous conservons une voie parallèle en couleur pour les cas où la couleur porte une information sémantique (par exemple, liens désactivés affichés en rouge). La normalisation des valeurs de pixels dans l'intervalle [0, 1] ou [-1, 1] (selon les exigences du modèle) complète cette étape, garantissant une convergence stable lors de l'inférence du réseau de neurones.
+
+
+\section{Détection des objets réseau}
+Le cœur technologique de notre système réside dans le module de détection d'objets, responsable de l'identification et de la localisation des composants réseau dans l'image prétraitée. Cette tâche s'inscrit dans le domaine de la détection d'objets par apprentissage profond, un champ ayant connu des avancées majeures ces dernières années grâce aux architectures YOLO et R-CNN.
+
+\subsection{Choix de l'architecture de détection}
+Après analyse comparative des architectures state-of-the-art, nous avons retenu YOLOv8 comme base pour notre détecteur d'objets réseau. Ce choix se justifie par plusieurs facteurs techniques. Premièrement, YOLO adopte une approche de détection en une seule passe (single-shot detection), offrant un excellent compromis vitesse/précision essentiel pour une application interactive. Deuxièmement, YOLOv8 intègre des mécanismes modernes d'attention et de fusion multi-échelle qui améliorent significativement la détection de petits objets, caractéristique cruciale pour identifier les symboles de petite taille dans des topologies complexes.
+
+Troisièmement, contrairement aux méthodes basées sur des propositions de régions (R-CNN), YOLO traite l'ensemble de l'image simultanément, évitant les problèmes de duplication de détection aux frontières de régions. Enfin, l'écosystème YOLOv8 propose des outils matures de fine-tuning et d'export de modèles, facilitant le déploiement et l'optimisation.
+
+\subsection{Classes d'objets et taxonomie réseau}
+Notre système doit distinguer les catégories fondamentales de composants réseau présents dans Cisco Packet Tracer. Nous avons défini une taxonomie comprenant les classes suivantes :
+
+\begin{itemize}
+    \item \textbf{Routeur} : équipements de couche 3 responsables du routage inter-réseaux
+    \item \textbf{Commutateur (Switch)} : équipements de couche 2 assurant la commutation locale
+    \item \textbf{PC/Ordinateur} : terminaux utilisateurs
+    \item \textbf{Serveur} : équipements fournissant des services réseau
+    \item \textbf{Lien/Connexion} : représentation des câbles et liaisons logiques
+\end{itemize}
+
+Cette taxonomie peut être étendue pour inclure des sous-classes (par exemple, différencier commutateurs managés/non-managés, serveurs Web/DNS/DHCP), mais nous privilégions initialement une granularité modérée pour faciliter l'annotation des données d'entraînement et éviter la sur-spécification.
+
+\subsection{Entraînement du modèle spécialisé}
+La spécialisation du modèle pour notre domaine nécessite la constitution d'un ensemble de données d'entraînement annoté. Nous adoptons une approche de transfer learning, initialisant YOLOv8 avec des poids pré-entraînés sur COCO (Common Objects in Context), puis effectuant un fine-tuning sur notre dataset spécifique de topologies réseau.
+
+Le dataset d'entraînement est constitué de captures de Packet Tracer représentant diverses topologies (étoile, maillée, hiérarchique, hybride) avec une variété de composants et de densités. L'annotation s'effectue manuellement via des outils comme LabelImg ou CVAT, où chaque composant est encadré par une bounding box et associé à sa classe correspondante. Un volume minimal de $1000$ images annotées est visé pour obtenir une généralisation acceptable.
+
+L'entraînement utilise des techniques d'augmentation de données (rotation, zoom, variation de luminosité, ajout de bruit) pour améliorer la robustesse du modèle face aux variations de capture. Les hyperparamètres d'entraînement (learning rate, batch size, nombre d'epochs) sont optimisés par validation croisée pour maximiser la métrique mAP (mean Average Precision) tout en évitant le sur-apprentissage.
+
+\subsection{Détection des connexions}
+La détection des liens entre composants présente un défi distinct de la détection des composants eux-mêmes. Les connexions sont des structures linéaires ou curvilignes dont la représentation visuelle varie considérablement (lignes droites, courbes, différentes épaisseurs). Nous explorons deux approches complémentaires.
+
+La première consiste à entraîner le modèle YOLO à détecter les segments de connexion comme objets à part entière, puis à reconstruire les liens complets par regroupement de segments adjacents. La seconde approche, inspirée d'Arrow R-CNN, prédit directement les points de connexion (keypoints) aux extrémités des liens, permettant une reconstruction topologique plus directe. L'approche retenue dépendra des résultats empiriques de précision obtenus sur le dataset de validation.
+
+\section{Reconstruction topologique}
+Le module de reconstruction topologique transforme l'ensemble des détections d'objets en une représentation structurée sous forme de graphe, capturant explicitement les relations de connectivité entre composants réseau. Cette étape constitue le pont entre la vision par ordinateur (détection) et la génération de code (TikZ).
+
+\subsection{Construction du graphe de topologie}
+Le graphe de topologie $G = (V, E)$ est construit comme suit. Chaque détection de composant réseau (routeur, commutateur, PC, serveur) devient un nœud $v \in V$. Les attributs de chaque nœud incluent :
+
+\begin{itemize}
+    \item Le type de composant (classe détectée)
+    \item Les coordonnées spatiales du centre de la bounding box $(x, y)$
+    \item Les dimensions de la bounding box (largeur, hauteur)
+    \item Le score de confiance de la détection
+\end{itemize}
+
+Les arêtes $e \in E$ sont inférées à partir des détections de liens ou de la proximité spatiale des composants. Pour chaque lien détecté, nous identifions les nœuds source et destination en analysant les points d'extrémité du lien et en les associant aux composants les plus proches (distance euclidienne minimale). Une arête dirigée est créée si le lien présente une orientation explicite (flèche), sinon une arête non-dirigée est créée.
+
+\subsection{Résolution des ambiguïtés topologiques}
+La reconstruction topologique peut rencontrer des ambiguïtés nécessitant des heuristiques de résolution. Par exemple, un lien passant très près d'un composant intermédiaire sans y être réellement connecté peut induire une fausse connexion. Nous appliquons un seuil de distance minimale (calibré empiriquement) en dessous duquel une connexion est considérée comme intentionnelle.
+
+Les chevauchements de composants, bien que rares dans des topologies bien conçues, sont résolus en privilégiant le composant ayant le score de confiance le plus élevé. Les détections multiples du même objet (fréquentes aux frontières de régions en approche R-CNN, moins en YOLO) sont fusionnées par suppression de non-maximum (NMS - Non-Maximum Suppression).
+
+\subsection{Validation topologique et correction d'erreurs}
+Avant la génération du code TikZ, une validation de cohérence topologique est effectuée. Cette validation vérifie l'absence de composants isolés (nœuds sans arête), condition généralement anormale dans une topologie réseau fonctionnelle. Elle détecte également les cycles incompatibles avec certaines topologies standards (par exemple, topologie en arbre stricte).
+
+Un mécanisme de correction semi-automatique permet à l'utilisateur de valider et corriger la topologie reconstruite via une interface graphique avant génération du code final. Cette étape, bien que réduisant l'automatisation complète, garantit la qualité du résultat final et sert de mécanisme de collecte de feedback pour améliorer le modèle de détection.
+
+\subsection{Normalisation des coordonnées}
+Les coordonnées spatiales des nœuds, initialement exprimées en pixels dans le système de coordonnées de l'image, sont normalisées dans un espace abstrait adapté à TikZ. Cette normalisation prend en compte le ratio d'aspect de l'image originale et définit une échelle appropriée pour le rendu TikZ (par exemple, centrant la topologie à l'origine et normalisant les distances pour obtenir un diagramme de dimensions raisonnables).
+
+\section{Génération automatique du code TikZ}
+Le module de génération constitue l'étape finale du pipeline, traduisant le graphe de topologie en code TikZ syntaxiquement correct et stylistiquement conforme aux conventions de la communauté LaTeX. Cette génération s'appuie sur une approche template-based combinée à une représentation intermédiaire abstraite.
+
+\subsection{Architecture du moteur de génération}
+Le générateur s'articule autour de trois composants : un modèle objet interne représentant la structure TikZ, un ensemble de templates définissant les patterns de code pour chaque type de composant, et un moteur de rendu assemblant le code final. Cette architecture s'inspire des générateurs de code modernes (comme ceux utilisés dans les compilateurs) qui séparent clairement la logique métier de la syntaxe concrète.
+
+Le modèle objet interne représente la structure TikZ via une arborescence de nœuds typés (TikzDocument, TikzPicture, TikzNode, TikzPath). Chaque nœud encapsule les propriétés spécifiques à son type (par exemple, TikzNode contient un identifiant, des coordonnées, un label, et des options de style). Cette représentation intermédiaire facilite la manipulation programmatique du code avant sa sérialisation textuelle.
+
+\subsection{Système de templates et moteur de rendu}
+Les templates définissent des squelettes de code TikZ avec des espaces réservés (placeholders) pour les valeurs dynamiques. Nous utilisons Jinja2, un moteur de templates Python mature et expressif, permettant des structures de contrôle conditionnelles et itératives. Par exemple, le template pour un routeur peut être :
+
+\begin{verbatim}
+    \node[router, label={[label distance=2mm]90:{{label}}}]
+    ({{id}}) at ({{x}},{{y}}) {};
+\end{verbatim}
+
+Où \verb|{{label}}|, \verb|{{id}}|, \verb|{{x}}|, et \verb|{{y}}| sont des placeholders remplacés par les valeurs réelles lors du rendu. Les styles (\textbf{router}, \textbf{switch}, \textbf{pc}, \textbf{etc}.) sont définis dans un préambule TikZ réutilisable, séparant la logique de positionnement de la logique de stylisation.
+
+\subsection{Génération des connexions et routage intelligent}
+La génération des connexions entre nœuds présente la complexité additionnelle du routage de chemins. Pour éviter les chevauchements de liens et améliorer la lisibilité, nous implémentons un algorithme de routage simple qui :
+\begin{enumerate}
+    \item Détecte les connexions orthogonales (horizontales/verticales) et les privilégie
+    \item Pour les connexions non-orthogonales, calcule un chemin constitué de segments orthogonaux (routage Manhattan)
+    \item Applique un lissage optionnel des angles droits en courbes Bézier pour un rendu plus esthétique
+\end{enumerate}
+
+Le code généré pour une connexion simple entre deux noeuds \textbf{r1} et \textbf{s1} ressemble à :
+
+\begin{verbatim}
+    \draw[connection] (r1) -- (s1);
+\end{verbatim}
+
+Pour des chemins plus complexes avec points intermédiaires :
+
+\begin{verbatim}
+    \draw[connection] (r1) -- ++(2,0) |- (s1);
+\end{verbatim}
+
+\subsection{Optimisation et formatage du code généré}
+Le code TikZ généré est optimisé pour la lisibilité humaine et la maintenabilité. Les nœuds sont groupés par type (tous les routeurs ensemble, puis tous les commutateurs, etc.), facilitant l'édition manuelle ultérieure. Des commentaires sont insérés automatiquement pour documenter les sections du code :
+
+\begin{verbatim}
+    % Routeurs
+    \node[router] (r1) at (0,0) {R1};
+    \node[router] (r2) at (4,0) {R2};
+
+    % Commutateurs
+    \node[switch] (s1) at (2,-2) {S1};
+
+    % Connexions
+    \draw[connection] (r1) -- (s1);
+    \draw[connection] (s1) -- (r2);
+\end{verbatim}
+
+L'indentation est cohérente, les espaces blancs sont utilisés judicieusement pour séparer les sections logiques, et les identifiants de nœuds sont générés de manière mnémonique (r1, r2 pour routeurs, s1, s2 pour switches) plutôt qu'arbitrairement.
+
+\subsection{Export et intégration LaTeX}
+Le code TikZ généré peut être exporté selon deux modalités. La première produit un fichier \texttt{.tex} complet incluant le préambule LaTeX nécessaire (packages TikZ, définitions de styles), permettant une compilation immédiate en document PDF autonome. La seconde modalité génère uniquement l'environnement \texttt{tikzpicture}, destiné à être intégré dans un document LaTeX existant via \verb|\input{topology.tikz}|.
+
+Un fichier de styles TikZ réutilisable (\texttt{network-styles.tikz}) est fourni, définissant l'apparence visuelle des différents composants réseau. Ce fichier peut être personnalisé par l'utilisateur selon ses préférences esthétiques ou les contraintes de publication, sans nécessiter de régénération du code de topologie principal.
+
+\section*{Conclusion}
+\addcontentsline{toc}{section}{Conclusion}
+Ce chapitre a présenté la méthodologie complète élaborée pour répondre à la problématique de génération automatique de code TikZ à partir de captures d'écran de topologies réseau. Notre approche se distingue par son caractère systématique et modulaire, décomposant un problème complexe en étapes successives maîtrisables et validables indépendamment.
+
+L'architecture en pipeline proposée offre plusieurs garanties méthodologiques. D'une part, la séparation claire entre acquisition, prétraitement, détection, reconstruction et génération facilite l'identification et la résolution des points de défaillance. D'autre part, l'introduction de représentations intermédiaires (image prétraitée, détections annotées, graphe de topologie, modèle objet TikZ) à chaque étape permet des validations progressives et des optimisations ciblées.
+
+Le choix d'une approche d'apprentissage profond pour la détection d'objets, bien que nécessitant un effort initial de constitution et d'annotation de données d'entraînement, garantit une robustesse et une adaptabilité supérieures aux méthodes basées sur des règles heuristiques. Le transfer learning depuis des modèles pré-entraînés (YOLOv8 sur COCO) accélère significativement la convergence et réduit les besoins en données annotées spécifiques au domaine réseau.
+
+La reconstruction topologique sous forme de graphe constitue un point d'articulation crucial entre la perception visuelle et la génération de code. Cette représentation abstraite capture l'essence structurelle de la topologie indépendamment des détails de rendu, facilitant à la fois la validation sémantique et la flexibilité de génération. Elle ouvre également la voie à des extensions futures comme l'analyse de propriétés topologiques (connectivité, redondance) ou la suggestion d'optimisations.
+
+Le moteur de génération template-based, combinant templates Jinja2 et modèle objet interne, équilibre judicieusement flexibilité et maintenabilité. Cette architecture permet d'une part la génération de code idiomatique conforme aux conventions TikZ, et d'autre part la personnalisation aisée des styles et formats de sortie sans modification du code de génération principal.
+
+Les choix méthodologiques présentés dans ce chapitre ont été guidés par un souci constant d'équilibre entre automatisation complète et contrôle utilisateur, entre généricité et spécialisation domaine, entre performance computationnelle et qualité de résultats. Le chapitre suivant décrira la conception détaillée et l'implémentation concrète de ces modules, incluant les choix technologiques spécifiques (frameworks, bibliothèques) et les détails d'ingénierie logicielle assurant la robustesse et l'utilisabilité du système final.

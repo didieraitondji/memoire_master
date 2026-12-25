@@ -1,0 +1,12 @@
+% Généré automatiquement — TikZ Network Generator
+\begin{tikzpicture}[scale=0.85, every node/.style={font=\small}]
+
+{% for node in nodes %}
+\node[{{ node.type }}] ({{ node.id }}) at ({{ node.x }}, {{ node.y }}) { {{- node.label -}} };
+{% endfor %}
+
+{% for edge in edges %}
+\draw[connection] {{ edge.path }};
+{% endfor %}
+
+\end{tikzpicture}

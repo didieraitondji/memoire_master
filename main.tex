@@ -1,0 +1,200 @@
+\documentclass{ifri}
+%--------------A VOTRE ATTENTION-------------%
+% Les étudiants en master qui disposent de plus de 3 chapitres dans leurs travaux peuvent en compléter
+% Les membres du jury doivent figurer dans la dernière version finale du mémoire après soutenance
+\usepackage[acronym]{glossaries}
+\let\cleardoublepage\clearpage
+\usepackage{titletoc}
+\usepackage{url}
+\usepackage{pdfpages}
+%\usepackage[utf8x]{inputenc}
+\usepackage[french, english]{babel}
+\usepackage{caption}
+\usepackage[header,title]{appendix}
+\usepackage{hyperref}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc}
+\graphicspath{{images/}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\glsdescwidth}{0.65\textwidth}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+
+% Figures de capture : width optionnel, label optionnel en 4e argument
+\newcommand{\captureecran}[4][0.92]{%
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=#1\linewidth]{#2}
+    \caption{#3}\label{#4}
+  \end{figure}%
+}
+
+% Style pour les algorithmes
+\newtcolorbox{algoBox}[2][]{
+    enhanced,
+    title={#2},
+    colback=gray!3,
+    colframe=bookColor,
+    fonttitle=\bfseries\small,
+    coltitle=white,
+    attach boxed title to top left={yshift=-2mm, xshift=5mm},
+    boxed title style={colframe=bookColor, colback=bookColor, arc=2pt},
+    sharp corners,
+    boxrule=0.8pt,
+    top=8pt,
+    bottom=5pt,
+    left=5pt,
+    right=5pt,
+    #1
+}
+
+\typeMemoire{Diplôme de Master en Informatique }
+\optionFormation{Systèmes d'Informations et Réseaux Informatiques }
+\etudiant{Tolome Didier \textbf{AITONDJI}}
+\titreDuMemoire{Développement d'un outil assisté par intelligence artificielle pour la génération automatique de diagrammes TikZ à partir de captures d'écran, appliqué aux schémas de réseaux informatiques}
+
+\dateSoutenance{-}
+\anneeScolaire{2025-2026}
+
+
+%% maître de mémoire
+\encadrants{
+\textbf{Encadreur :} \\
+Dr Amadou Tidjani \textbf{SANDA MAHAMA}\\
+Maître de Conférences
+}
+
+
+%% Membres du Jury
+\jurys{%
+\begin{tabular}{llll}
+	Nom et prénoms du président & Grade & Entité & Président \\
+	Nom et prénoms de l'examinateur & Grade & Entité & Examinateur 1 \\
+        Nom et prénoms de l'examinateur & Grade & Entité & Examinateur 2 \\
+	Nom et prénoms du rapporteur & Grade & Entité & Rapporteur \\
+\end{tabular}
+}
+
+
+\hypersetup{
+    pdftitle={Développement d'un outil assisté par intelligence artificielle pour la génération automatique de diagrammes TikZ},
+    pdfauthor={Tolome Didier AITONDJI},
+    pdfsubject={IA, TikZ, réseaux informatiques},
+    pdfkeywords={TikZ, LaTeX, IA, vision par ordinateur, topologies réseau},
+    colorlinks=true,
+    linkcolor=RoyalBlue,
+    citecolor=ForestGreen,
+    filecolor=black,
+    urlcolor=RoyalBlue
+}
+
+\color{bookColor}
+
+%importation du glossaire (utilisé par \gls dans le corps du texte)
+\loadglsentries{glossaire_reduit}
+
+\begin{document}
+
+\pageDeGarde
+%\pageTitre
+
+\pagecolor{white}
+
+%% page vide
+%\thispagestyle{empty}\ \clearpage
+
+
+\selectlanguage{french}
+
+% sommaire
+\pagenumbering{roman}
+
+\setcounter{tocdepth}{0}
+\startlist{toc}
+\printlist{toc}{}{\chapter*{Sommaire}}
+\setcounter{tocdepth}{5}
+
+%% dedicaces
+\include{0-dedicace}
+\newpage
+
+%% remerciements
+\include{1-remerciements}
+\newpage
+
+% Résumé
+\include{2-resume}
+\newpage
+
+%liste des figures
+\renewcommand{\listfigurename}{Liste de figures}
+\listoffigures
+
+\newpage
+
+%liste des tableaux
+\renewcommand{\listtablename}{Liste des tableaux}
+\listoftables
+
+% Les sigles et acronymes
+\input{sigles}
+\newpage
+
+
+% Le glossaire proprement dit
+%\setglossarystyle{super}
+%\printglossary[type=main]
+
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+%%introduction
+\include{3-introduction}
+%\lhead[]{} \rhead[]{} \chead[]{}
+\selectlanguage{french}
+\fancyhead[L]{\tiny \leftmark}
+\fancyhead[R]{\scriptsize \rightmark}
+\fancyfoot[C]{\thepage}
+
+  \input{1-partie/1-fichier}
+
+  \input{2-partie/1-fichier}
+
+  \input{3-partie/1-fichier}
+
+  \input{4-partie/1-fichier}
+
+
+% \include{perspectives}
+%%conclusion
+\include{4-conclusion}
+%
+\lhead[]{} \rhead[]{} \chead[]{}
+
+%%biblio
+\nocite{*}
+\bibliographystyle{abbrv} % Style de la bibliographie (à ajuster si nécessaire)
+\bibliography{biblio} % Nom du fichier .bib
+
+
+
+
+
+\newpage
+\tableofcontents
+
+\appendix
+\appendixpage
+\include{annexe}
+
+\clearpage
+\begingroup
+  \let\clearpage\relax
+  \let\cleardoublepage\relax
+  \let\newpage\relax
+\endgroup
+
+\end{document}

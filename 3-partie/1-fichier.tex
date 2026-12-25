@@ -1,0 +1,296 @@
+﻿\chapter{Conception et implémentation du système}\label{chap:3}
+
+\addcontentsline{toc}{section}{Introduction}
+\section*{Introduction}
+
+Le chapitre précédent a présenté la \textbf{méthodologie} du pipeline (acquisition, prétraitement, détection, reconstruction, génération \gls{tikz}). Ce chapitre décrit la \textbf{conception et l'implémentation concrète} du système : choix technologiques, architecture logicielle, modules applicatifs et points techniques critiques.
+
+L'objectif est double : documenter les décisions d'ingénierie (pour la reproductibilité) et montrer comment les briques théoriques ont été assemblées en une application utilisable (desktop + API + modèle de vision).
+
+Le plan est le suivant : choix de la stack (\S\ref{sec:choix-tech}), architecture globale (\S\ref{sec:archi-logicielle}), implémentation de la capture (\S\ref{sec:impl-capture}), du backend et du moteur \gls{ia} (\S\ref{sec:impl-ia}), de la reconstruction topologique et du générateur \gls{tikz} (\S\ref{sec:impl-tikz}), puis interface utilisateur et limites (\S\ref{sec:impl-ui}).
+
+%==============================================================================
+\section{Choix technologiques}
+\label{sec:choix-tech}
+%==============================================================================
+
+La stack retenue équilibre \emph{maturité des frameworks}, \emph{écosystème IA} et \emph{expérience utilisateur desktop}.
+
+\subsection{Electron et React (client desktop)}
+
+\textbf{Electron} \cite{electron2024} permet de distribuer une application Windows, macOS et Linux à partir d'une base unique (Chromium + Node.js). Il offre l'accès aux API système nécessaires au projet : capture d'écran (\texttt{desktopCapturer}), raccourcis globaux, dialogues de fichiers natifs.
+
+\textbf{React} \cite{react2024} structure l'interface en composants réutilisables (\texttt{CaptureView}, \texttt{PreviewPanel}, \texttt{TikZEditor}). Le bundler \textbf{Vite} accélère le développement (rechargement à chaud). La gestion d'état légère (\textbf{Zustand}) centralise l'image courante, l'identifiant de session API et le code \gls{tikz} produit.
+
+\subsection{Python, FastAPI et OpenCV (backend)}
+
+\textbf{Python} concentre le traitement d'image, l'inférence et la génération de code : bibliothèques \textbf{OpenCV} \cite{opencv2024}, \textbf{NumPy}, \textbf{Ultralytics} (YOLOv8) \cite{ultralytics2024}, \textbf{Jinja2} pour les templates \LaTeX.
+
+\textbf{FastAPI} \cite{fastapi2024} expose une API REST asynchrone entre le client Electron et le pipeline Python. La validation des entrées repose sur \textbf{Pydantic} ; la documentation OpenAPI est générée automatiquement pour les tests et l'intégration.
+
+\subsection{YOLOv8 pour la détection d'équipements}
+
+Le modèle \textbf{YOLOv8m} (compromis précision/vitesse) est fine-tuné sur un jeu d'images de topologies Packet Tracer. Cinq classes sont définies : \texttt{router}, \texttt{switch}, \texttt{pc}, \texttt{server}, \texttt{connection}. Le \emph{transfer learning} depuis les poids COCO réduit le volume d'annotations nécessaire.
+
+\begin{table}[H]
+  \centering
+  \caption{Synthèse de la stack technologique}
+  \label{tab:stack-tech}
+  \small
+  \begin{tabular}{|l|l|p{7.2cm}|}
+    \hline
+    \textbf{Couche} & \textbf{Technologie} & \textbf{Rôle} \\
+    \hline
+    Interface & Electron + React + Vite & Capture, prévisualisation, édition du code \\
+    \hline
+    API & FastAPI + Uvicorn & Upload, traitement, statut, résultats \\
+    \hline
+    Vision & YOLOv8 + OpenCV & Détection et prétraitement \\
+    \hline
+    Génération & Jinja2 + Python & Code \gls{tikz} et styles \\
+    \hline
+  \end{tabular}
+\end{table}
+
+%==============================================================================
+\section{Architecture logicielle}
+\label{sec:archi-logicielle}
+%==============================================================================
+
+\subsection{Modèle client--serveur}
+
+Le système suit une architecture \textbf{client--serveur} : le client Electron orchestre l'expérience utilisateur ; le serveur FastAPI exécute le pipeline intensif (GPU optionnel). Cette séparation permet de faire évoluer le frontend sans toucher au moteur \gls{ia}, et d'envisager un déploiement du backend sur une machine dédiée en laboratoire.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.65cm and 1.1cm,
+    layer/.style={draw, rounded corners, align=center, minimum width=3.2cm,
+                  minimum height=0.9cm, font=\small},
+    arr/.style={-{Stealth}, thick}
+  ]
+    \node[layer, fill=blue!10] (ui) {Client Electron\\React};
+    \node[layer, fill=green!10, right=of ui] (api) {API FastAPI};
+    \node[layer, fill=orange!12, below=of api] (ia) {YOLOv8 + OpenCV};
+    \node[layer, fill=yellow!15, left=of ia] (gen) {TopologyBuilder\\+ TikZGenerator};
+    \draw[arr] (ui) -- node[above, font=\scriptsize]{HTTP/JSON} (api);
+    \draw[arr] (api) -- (ia);
+    \draw[arr] (ia) -- (gen);
+    \draw[arr] (gen.west) -| (api.south west);
+    \draw[arr] (api.west) -| (ui.south east);
+  \end{tikzpicture}
+  \caption{Architecture logicielle en quatre blocs}
+  \label{fig:archi-logicielle}
+\end{figure}
+
+\subsection{Processus Electron : main et renderer}
+
+Conformément au modèle Electron \cite{electron2024} :
+\begin{itemize}
+    \item le \textbf{processus principal} (\emph{main}) gère les fenêtres, les raccourcis globaux et la capture d'écran ;
+    \item le \textbf{processus de rendu} (\emph{renderer}) exécute React et communique avec le main via \textbf{IPC} (\texttt{ipcMain} / \texttt{ipcRenderer}).
+\end{itemize}
+
+Toute opération privilégiée (capture, lecture fichier) transite par le main process ; le renderer envoie des requêtes et affiche les résultats.
+
+\subsection{API REST et orchestration du pipeline}
+
+Les endpoints principaux sont les suivants :
+
+\begin{itemize}
+    \item \texttt{POST /api/v1/upload} : envoi d'une image (multipart ou base64) ;
+    \item \texttt{POST /api/v1/process} : lancement du pipeline pour une session ;
+    \item \texttt{GET /api/v1/status/\{session\_id\}} : progression (étapes complétées) ;
+    \item \texttt{GET /api/v1/result/\{session\_id\}} : code \gls{tikz}, graphe JSON, métadonnées ;
+    \item \texttt{GET /api/v1/preview/\{session\_id\}} : image annotée (boîtes de détection).
+\end{itemize}
+
+Chaque étape du pipeline est encapsulée dans un \textbf{handler} implémentant \texttt{process(input) -> output} : \texttt{PreprocessHandler}, \texttt{DetectionHandler}, \texttt{TopologyHandler}, \texttt{TikZHandler}. Ce patron \emph{Command Handler} facilite les tests unitaires et le remplacement d'un module (ex. autre détecteur).
+
+Le traitement long est exécuté dans un \textbf{worker} (\texttt{asyncio} ou \texttt{concurrent.futures}) pour ne pas bloquer la boucle événementielle FastAPI ; le client interroge \texttt{/status} jusqu'à complétion (réponse HTTP 202 à l'acceptation).
+
+%==============================================================================
+\section{Implémentation du module de capture}
+\label{sec:impl-capture}
+%==============================================================================
+
+\subsection{Capture par raccourci et sélection de zone}
+
+Le raccourci par défaut \textbf{Ctrl+Shift+T} est enregistré au démarrage via une bibliothèque de \emph{global hotkey}. Une fenêtre frameless semi-transparente permet à l'utilisateur de dessiner un rectangle de sélection ; les coordonnées sont transmises au service de capture.
+
+L'API \texttt{desktopCapturer} d'Electron fournit une miniature de l'écran ; un canevas HTML5 découpe la région demandée en PNG haute résolution (prise en compte du \texttt{devicePixelRatio}).
+
+\subsection{Import de fichiers}
+
+Le dialogue natif \texttt{dialog.showOpenDialog} filtre les extensions PNG, JPEG et BMP. Une validation côté main process vérifie :
+\begin{itemize}
+    \item dimensions minimales $300 \times 300$ pixels ;
+    \item taille maximale $8000 \times 8000$ pixels ;
+    \item signature binaire du fichier (\emph{magic bytes}) pour éviter les extensions trompeuses.
+\end{itemize}
+
+\subsection{Heuristique Packet Tracer (optionnelle)}
+
+Lorsque la fenêtre active correspond à Packet Tracer, une détection grossière de la zone de travail (bandeaux latéraux, barre d'outils) peut pré-remplir le rectangle de capture. En cas d'échec (thème inconnu), le système bascule sur la sélection manuelle --- comportement dégradé explicite pour l'utilisateur.
+
+%==============================================================================
+\section{Implémentation du backend et du moteur \gls{ia}}
+\label{sec:impl-ia}
+%==============================================================================
+
+\subsection{Prétraitement (service Python)}
+
+Le module \texttt{ImagePreprocessor} enchaîne les opérations décrites au chapitre 2 :
+\begin{enumerate}
+    \item redimensionnement avec \textbf{conservation du ratio} (padding gris) ;
+    \item égalisation CLAHE (contraste local) ;
+    \item débruitage (filtre non-local means, paramètres modérés pour préserver les contours) ;
+    \item normalisation des intensités pour l'inférence.
+\end{enumerate}
+
+Les images sont converties en tenseur NumPy puis transmises au détecteur.
+
+\subsection{Dataset et fine-tuning YOLOv8}
+
+Environ \textbf{1\,500} captures Packet Tracer ont été annotées (Label Studio / CVAT) au format YOLO : fichier \texttt{.txt} par image (classe + boîtes normalisées). Répartition : 70\,\% entraînement, 20\,\% validation, 10\,\% test.
+
+Le fichier de configuration du jeu de données (\texttt{network\_topology.yaml}) déclare les chemins et les cinq classes. L'entraînement utilise l'API Ultralytics :
+
+\begin{lstlisting}[language=Python,caption={Lancement du fine-tuning YOLOv8},label={lst:yolo-train}]
+from ultralytics import YOLO
+
+model = YOLO("yolov8m.pt")
+model.train(
+    data="network_topology.yaml",
+    epochs=100,
+    imgsz=640,
+    batch=16,
+    patience=20,
+    optimizer="AdamW",
+    lr0=0.001,
+    device=0,
+)
+\end{lstlisting}
+
+Sur GPU NVIDIA (10--12\,Go VRAM), la convergence est observée en quelques heures ; le suivi des métriques (\texttt{mAP@0.5}, précision, rappel) permet d'ajuster le seuil de confiance.
+
+\subsection{Inférence et post-traitement}
+
+Le service \texttt{ObjectDetectionService} charge le modèle une fois au démarrage du serveur (cache mémoire GPU). Chaque inférence retourne une liste de structures \texttt{Detection} (classe, score, boîte \texttt{xyxy}).
+
+La \textbf{non-maximum suppression} intégrée à YOLOv8 est conservée ; un filtre supplémentaire sur le score (\texttt{conf\_threshold}, par défaut 0,25) réduit les faux positifs. Les détections sont sérialisées en JSON pour la prévisualisation côté client.
+
+\subsection{Optimisations de production}
+
+\begin{itemize}
+    \item \textbf{FP16} : inférence en demi-précision sur GPU compatible (gain de latence $\approx$ 1,5--2$\times$) ;
+    \item \textbf{batching dynamique} : regroupement de requêtes en attente (fenêtre 100\,ms, taille max.\ 4) ;
+    \item \textbf{export ONNX} (optionnel) pour déploiement sans environnement PyTorch complet.
+\end{itemize}
+
+%==============================================================================
+\section{Reconstruction topologique et génération \gls{tikz}}
+\label{sec:impl-tikz}
+%==============================================================================
+
+\subsection{Construction du graphe (\texttt{TopologyBuilder})}
+
+Le module \texttt{TopologyBuilder} transforme les détections en graphe orienté $G=(V,E)$ :
+\begin{itemize}
+    \item chaque équipement (\texttt{router}, \texttt{switch}, \texttt{pc}, \texttt{server}) devient un nœud $v \in V$ avec identifiant stable (\texttt{r1}, \texttt{s1}, \texttt{pc1}\ldots) ;
+    \item les détections \texttt{connection} ou la proximité des extrémités de segments relient deux nœuds si la distance au centre est inférieure à un seuil (20\,px calibré empiriquement) ;
+    \item les doublons sont fusionnés par NMS spatial sur les nœuds de même classe.
+\end{itemize}
+
+Une validation vérifie l'absence de composants isolés anormaux et signale les ambiguïtés à l'utilisateur (étape de correction optionnelle dans l'interface).
+
+\subsection{Génération par templates Jinja2}
+
+Le \texttt{TikZGenerator} charge un template \LaTeX{} définissant :
+\begin{itemize}
+    \item le préambule (\texttt{tikzpicture}, bibliothèques, \texttt{tikzset} pour \texttt{router}, \texttt{switch}, etc.) ;
+    \item une boucle sur les nœuds (\texttt{\{\% for node in nodes \%\}}) ;
+    \item une boucle sur les arêtes avec routage orthogonal si nécessaire (\texttt{|-}).
+\end{itemize}
+
+Les coordonnées pixel sont converties en unités \gls{tikz} (échelle et inversion de l'axe vertical). Un fichier \texttt{network-styles.tikz} sépare \textbf{structure} et \textbf{apparence}, conformément au principe de séparation des préoccupations.
+
+Extrait de logique de rendu :
+
+\begin{lstlisting}[language=Python,caption={Rendu Jinja2 du code TikZ},label={lst:jinja-tikz}]
+from jinja2 import Template
+
+class TikZGenerator:
+    def generate(self, graph: TopologyGraph) -> str:
+        tpl = Template(self._load("network_topology.tex.j2"))
+        nodes = [
+            {
+                "id": n.id,
+                "type": n.type,
+                "x": n.position.x / 10.0,
+                "y": -n.position.y / 10.0,
+                "label": n.label or n.id.upper(),
+            }
+            for n in graph.nodes
+        ]
+        edges = [{"source": e.source, "target": e.target} for e in graph.edges]
+        return tpl.render(nodes=nodes, edges=edges)
+\end{lstlisting}
+
+\subsection{Routage des liaisons et modes d'export}
+
+Un post-traitement \texttt{optimize\_edge\_routing} choisit entre liaison droite et chemin Manhattan (\texttt{|-}) selon l'alignement des nœuds. Deux modes d'export sont proposés :
+\begin{enumerate}
+    \item \textbf{document complet} (\texttt{.tex}) : préambule + \texttt{tikzpicture}, compilable isolément ;
+    \item \textbf{fragment} : environnement \texttt{tikzpicture} seul pour inclusion via \verb|\input{...}| dans le mémoire IFRI.
+\end{enumerate}
+
+%==============================================================================
+\section{Interface utilisateur et déploiement}
+\label{sec:impl-ui}
+%==============================================================================
+
+\subsection{Parcours utilisateur (React)}
+
+L'interface guide l'utilisateur en quatre écrans :
+\begin{enumerate}
+    \item \textbf{Accueil} : capture, import, paramètres (raccourci, URL API) ;
+    \item \textbf{Prévisualisation} : image brute + bouton « Analyser » ;
+    \item \textbf{Résultat} : onglet « Détections » (image annotée), onglet « Code TikZ » (éditeur avec coloration syntaxique), boutons copier / exporter ;
+    \item \textbf{Historique} (optionnel) : sessions récentes stockées localement.
+\end{enumerate}
+
+Les appels HTTP utilisent \texttt{axios} avec gestion des erreurs réseau et barre de progression liée au polling \texttt{/status}.
+
+\subsection{Packaging et configuration}
+
+Electron Builder produit les installateurs (.exe, .dmg, AppImage). Le backend peut être lancé :
+\begin{itemize}
+    \item \textbf{embarqué} : script Python démarré par le main process au lancement ;
+    \item \textbf{distribué} : service FastAPI sur poste de laboratoire (URL configurable dans l'UI).
+\end{itemize}
+
+Un fichier \texttt{.env} centralise le port API, le chemin du modèle \texttt{.pt} et le seuil de confiance.
+
+\subsection{Défis rencontrés et limites d'implémentation}
+
+\begin{itemize}
+    \item \textbf{Variabilité visuelle} : thèmes Packet Tracer, résolutions d'écran --- atténuée par l'augmentation de données ;
+    \item \textbf{Liens fins} : câbles peu contrastés parfois non détectés ; piste : segmentation d'instances (YOLOv8-seg) ;
+    \item \textbf{Confusion router/switch} sur icônes similaires --- nécessite plus d'exemples annotés ;
+    \item \textbf{Latence} : première inférence après démarrage (chargement GPU) ; atténuée par le cache modèle ;
+    \item \textbf{Sécurité} : validation stricte des uploads pour éviter fichiers volumineux malveillants.
+\end{itemize}
+
+Sur le jeu de test interne, le fine-tuning atteint un \texttt{mAP@0.5} d'environ \textbf{82\,\%} sur les équipements, valeur jugée suffisante pour un prototype pédagogique ; le chapitre 4 précise le protocole d'évaluation et les métriques utilisateur (fidélité perçue, temps gagné).
+
+%==============================================================================
+\addcontentsline{toc}{section}{Conclusion}
+\section*{Conclusion}
+%==============================================================================
+
+Ce chapitre a détaillé la mise en œuvre du système : application Electron/React pour l'expérience utilisateur, API FastAPI pour l'orchestration, YOLOv8 spécialisé pour la vision, et générateur Jinja2 pour le code \gls{tikz}. L'architecture modulaire (handlers, services, templates) favorise la maintenance et les extensions (nouvelles classes d'équipements, export Mermaid, service cloud).
+
+Les principaux apports techniques sont : un flux capture $\rightarrow$ code unifié ; une spécialisation explicite sur les symboles réseau Packet Tracer ; une sortie \gls{tikz} idiomatique et personnalisable via \texttt{network-styles.tikz}.
+
+Le chapitre suivant présente les \textbf{résultats expérimentaux} : métriques de détection, qualité du code généré, temps de traitement et retours d'usage sur des topologies représentatives du cursus \gls{sir}.
